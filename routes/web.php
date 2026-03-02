@@ -21,7 +21,6 @@ use Illuminate\Support\Facades\Route;
 //     return view('welcome');
 // });
 
-// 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
 
 //login route
 Route::get('/login',[LoginController::class,'handleLogin'])->name('login');

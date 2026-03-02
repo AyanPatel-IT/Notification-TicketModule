@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Jobs\TicketCreatedJob;
 use App\Models\NotificationModel;
+use App\Models\NotificationTemplate;
 use App\Models\TicketModel;
 use App\Models\User;
 use Illuminate\Http\Request;
+use App\Constants\Constants;
 
 class TicketController extends Controller
 {
@@ -17,7 +19,7 @@ class TicketController extends Controller
         $role = auth()->user()->role;
         // dd($role);
         if ($role != 'admin') {
-            $tickets = TicketModel::with('user')->where('user_id',auth()->user()->id)->filter(request(['search']))->latest()->paginate(4);
+            $tickets = TicketModel::with('user')->where('user_id', auth()->user()->id)->filter(request(['search']))->latest()->paginate(4);
         } else {
             $tickets = TicketModel::with('user')->filter(request(['search']))->latest()->paginate(4);
         }
@@ -77,21 +79,37 @@ class TicketController extends Controller
             'user_id' => 'required',
 
         ]);
+
         $assignUserChanged = $tickets->user_id != request('user_id');
+        $wasAlreadySolved = $tickets->status == 'Solved';
+        $justResolved = !$wasAlreadySolved && request('status') == 'Solved';
+
+        $alreadyHighPriority = $tickets->status == 'High';
+        $justMadeHighPriority = !$alreadyHighPriority && request('priority') == 'High';
 
         $tickets->update($formFields);
-        // dd( request('user_id'));
 
         if ($assignUserChanged) {
-            dispatch(new TicketCreatedJob(
-                ticketId: $tickets->id,
-                user_Id: $tickets->user_id
-            ));
+            $this->sendNotification($tickets->id, $tickets->user_id, Constants::TICKET_ASSIGNED);
+        }
+        if ($justResolved) {
+            $this->sendNotification($tickets->id, $tickets->user_id, Constants::TICKET_RESOLVED);
+        }
+        if ($justMadeHighPriority) {
+            $this->sendNotification($tickets->id, $tickets->user_id, Constants::TICKET_PRIORITY);
         }
 
         return redirect('/')->with('message', 'Ticket Updated successfully');
     }
 
+    public function sendNotification($ticketId, $user_id, $type)
+    {
+        dispatch(new TicketCreatedJob(
+            ticketId: $ticketId,
+            user_Id: $user_id,
+            type: $type,
+        ));
+    }
     public function destroy(TicketModel $tickets)
     {
         $tickets->delete();
